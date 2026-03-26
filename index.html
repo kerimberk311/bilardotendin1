@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GameHub Pro v2.5</title>
+    <style>
+        :root { --gold: #f1c40f; --neon: #00ffcc; --wood: #2d1b10; --cloth: #0d3b1a; --bg: #050505; }
+        * { margin: 0; padding: 0; box-sizing: border-box; touch-action: none; font-family: 'Segoe UI', sans-serif; user-select: none; }
+        body { background-color: var(--bg); color: white; overflow: hidden; height: 100vh; }
+
+        /* ANA MENÜ */
+        #hub-menu { position: fixed; inset: 0; background: radial-gradient(circle at center, #1a1a1a 0%, #000 100%); z-index: 20000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 40px; }
+        .hub-title { font-size: 3.5rem; letter-spacing: 10px; color: var(--gold); text-shadow: 0 0 30px rgba(241,196,15,0.3); }
+        .game-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+        .game-card { width: 220px; height: 280px; background: #111; border: 2px solid #333; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: 0.3s; gap: 15px; }
+        .game-card:hover { border-color: var(--neon); transform: translateY(-10px); background: #1a1a1a; }
+        .game-card.locked { opacity: 0.5; cursor: default; }
+
+        /* BİLARDO ÖZEL */
+        #setup-screen { position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 11000; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
+        input { padding: 15px; border-radius: 8px; border: 1px solid #444; background: #222; color: white; text-align: center; font-size: 1.1rem; }
+        .start-btn { padding: 15px 50px; background: #27ae60; color: white; border-radius: 50px; border: none; font-weight: bold; cursor: pointer; box-shadow: 0 4px 15px rgba(39, 174, 96, 0.4); }
+        .back-btn { position: absolute; top: 20px; left: 20px; padding: 10px 20px; background: #333; color: #ccc; border-radius: 5px; border: none; cursor: pointer; }
+
+        .game-container { display: none; width: 100%; height: 100vh; flex-direction: column; position: relative; }
+        #hud { height: 110px; background: #000; display: flex; justify-content: space-around; align-items: center; border-bottom: 3px solid #333; }
+        .player-card { padding: 10px; border-radius: 10px; text-align: center; border: 2px solid transparent; min-width: 220px; transition: 0.5s; }
+        .player-card.active { border-color: var(--gold); background: rgba(241, 196, 15, 0.15); transform: scale(1.05); }
+        .pocketed-balls { display: flex; justify-content: center; gap: 4px; margin-top: 5px; height: 22px; }
+        .ball-icon { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #fff; font-size: 10px; display: flex; align-items: center; justify-content: center; color: #000; font-weight: bold; }
+
+        #stage { flex: 1; position: relative; display: flex; justify-content: center; align-items: center; background: #0a0a0a; }
+        canvas { background: var(--cloth); border: 20px solid var(--wood); border-radius: 10px; box-shadow: 0 0 80px rgba(0,0,0,0.9); }
+
+        #power-zone { position: absolute; left: 30px; top: 50%; transform: translateY(-50%); height: 320px; display: flex; flex-direction: column; gap: 20px; }
+        #power-bg { width: 45px; flex: 1; background: #111; border: 3px solid #444; border-radius: 25px; position: relative; overflow: hidden; }
+        #power-bar { position: absolute; bottom: 0; width: 100%; background: linear-gradient(to top, #27ae60, #f1c40f, #e74c3c); transition: height 0.1s; }
+        #shoot-btn { width: 85px; height: 85px; border-radius: 50%; background: #c0392b; color: white; font-weight: 900; border: 4px solid #922b21; cursor: pointer; font-size: 1.1rem; }
+        #shoot-btn:disabled { opacity: 0.3; filter: grayscale(1); }
+
+        #msg-box { position: absolute; top: 120px; padding: 12px 35px; background: #d35400; border-radius: 8px; display: none; z-index: 1000; border: 2px solid #fff; font-weight: bold; animation: pulse 1s infinite; text-align: center;}
+        #arrow-controls { position: absolute; bottom: 25px; left: 50%; transform: translateX(-50%); display: flex; gap: 25px; padding: 12px 25px; background: rgba(0,0,0,0.85); border-radius: 60px; border: 1px solid #555; backdrop-filter: blur(5px); }
+        .arrow-btn { width: 65px; height: 65px; border-radius: 50%; background: #222; color: white; border: 1px solid #666; font-size: 1.6rem; cursor: pointer; }
+
+        #win-screen { position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 20000; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <div id="hub-menu">
+        <h1 class="hub-title">GAMEHUB</h1>
+        <div class="game-grid">
+            <div class="game-card" onclick="showSetup()">
+                <span style="font-size: 4rem;">🎱</span>
+                <b style="font-size: 1.2rem;">BİLARDO PRO</b>
+                <span style="color: var(--neon); font-size: 0.8rem;">OYNAMAYA HAZIR</span>
+            </div>
+            <div class="game-card locked"><span>🏒</span><b style="font-size: 1.2rem;">HAVA HOKEYİ</b><span style="color: #666; font-size: 0.8rem;">YAKINDA...</span></div>
+            <div class="game-card locked"><span>♟️</span><b style="font-size: 1.2rem;">SATRANÇ</b><span style="color: #666; font-size: 0.8rem;">YAKINDA...</span></div>
+            <div class="game-card locked"><span>🏎️</span><b style="font-size: 1.2rem;">YARIŞ</b><span style="color: #666; font-size: 0.8rem;">YAKINDA...</span></div>
+        </div>
+    </div>
+
+    <div id="setup-screen">
+        <button class="back-btn" onclick="location.reload()">← GERİ</button>
+        <h2 style="color:var(--gold)">BİLARDO: OYUNCU KAYDI</h2>
+        <input type="text" id="p1-name" value="OYUNCU 1" maxlength="12">
+        <input type="text" id="p2-name" value="OYUNCU 2" maxlength="12">
+        <button class="start-btn" onclick="startGame()">MASAYA GEÇ</button>
+    </div>
+
+    <div id="billiards-game" class="game-container">
+        <div id="hud">
+            <div id="card-1" class="player-card active">
+                <div id="name-1" style="font-weight:bold; font-size: 1.2rem;">OYUNCU 1</div>
+                <div id="type-1" style="font-size:0.75rem; color:var(--gold); margin-top:2px;">GRUP: BELİRSİZ</div>
+                <div id="balls-1" class="pocketed-balls"></div>
+            </div>
+            <div id="turn-txt" style="font-weight:900; color:var(--neon); font-size: 1.4rem;">SÜRE: 20s</div>
+            <div id="card-2" class="player-card">
+                <div id="name-2" style="font-weight:bold; font-size: 1.2rem;">OYUNCU 2</div>
+                <div id="type-2" style="font-size:0.75rem; color:var(--gold); margin-top:2px;">GRUP: BELİRSİZ</div>
+                <div id="balls-2" class="pocketed-balls"></div>
+            </div>
+        </div>
+        <div id="stage">
+            <div id="msg-box">FAUL!</div>
+            <div id="power-zone">
+                <div id="power-bg"><div id="power-bar" style="height: 50%;"></div></div>
+                <button id="shoot-btn">VUR</button>
+            </div>
+            <div id="arrow-controls">
+                <button class="arrow-btn" id="l-btn">◀</button>
+                <button class="arrow-btn" id="r-btn">▶</button>
+            </div>
+            <canvas id="table"></canvas>
+        </div>
+    </div>
+
+    <div id="win-screen">
+        <h1 id="winner-text" style="color:var(--gold); font-size:3.5rem;">KAZANDI!</h1>
+        <button class="start-btn" onclick="location.reload()" style="margin-top:30px;">ANA MENÜYE DÖN</button>
+    </div>
+
+<script>
+    const canvas = document.getElementById('table');
+    const ctx = canvas.getContext('2d');
+    canvas.width = 1200; canvas.height = 600;
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playHitSound(intensity) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(150 + (intensity * 10), audioCtx.currentTime);
+        gain.gain.setValueAtTime(Math.min(intensity * 0.1, 0.4), audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+    }
+
+    function playPocketSound() {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(100, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.4);
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.4);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+    }
+
+    // --- HIZ AYARLARI BURADA ---
+    const BALL_R = 14.5, FRICTION = 0.990, SUB_STEPS = 16, WALL_BOUNCE = 0.82; 
+    let balls = [], cueAngle = 0, cuePower = 0.5, isMoving = false, wasMoving = false;
+    let currentPlayer = 1, groupsAssigned = false, p1Type = null;
+    let isRotating = false, isPowerAdjusting = false, foulState = false;
+    let startCueAngle = 0, startMouseAngle = 0, rotateVal = 0;
+    let firstHitId = null, ballsPocketedThisTurn = [], p1Pocketed = [], p2Pocketed = [];
+    let turnTimer = 20, timerInterval = null;
+
+    class Ball {
+        constructor(x, y, id) {
+            this.x = x; this.y = y; this.id = id;
+            this.vx = 0; this.vy = 0; this.pocketed = false;
+            this.type = id === 0 ? 'white' : (id === 8 ? 'black' : (id < 8 ? 'duz' : 'cizgili'));
+            this.color = this.getCol();
+        }
+        getCol() {
+            const cols = ['#fff','#f1c40f','#2980b9','#e74c3c','#8e44ad','#e67e22','#27ae60','#922b21','#111','#f1c40f','#2980b9','#e74c3c','#8e44ad','#e67e22','#27ae60','#922b21'];
+            return cols[this.id];
+        }
+        draw() {
+            if (this.pocketed) return;
+            ctx.save(); ctx.translate(this.x, this.y);
+            ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.beginPath(); ctx.arc(3, 3, BALL_R, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(0, 0, BALL_R, 0, Math.PI*2); ctx.clip();
+            if(this.type === 'cizgili') {
+                ctx.fillStyle = "#fff"; ctx.fill();
+                ctx.fillStyle = this.color; ctx.fillRect(-BALL_R, -7, BALL_R*2, 14);
+            } else { ctx.fillStyle = this.color; ctx.fill(); }
+            let grad = ctx.createRadialGradient(-4, -4, 2, 0, 0, BALL_R);
+            grad.addColorStop(0, "rgba(255,255,255,0.4)"); grad.addColorStop(1, "rgba(0,0,0,0.1)");
+            ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(0, 0, BALL_R, 0, Math.PI*2); ctx.fill();
+            if(this.id !== 0) {
+                ctx.fillStyle="#fff"; ctx.beginPath(); ctx.arc(0,0,6.5,0,Math.PI*2); ctx.fill();
+                ctx.fillStyle="#000"; ctx.font="bold 10px Arial"; ctx.textAlign="center"; ctx.fillText(this.id, 0, 3.5);
+            }
+            ctx.restore();
+        }
+        update(dt) {
+            if (this.pocketed) return;
+            this.x += this.vx * dt; this.y += this.vy * dt;
+            let speed = Math.hypot(this.vx, this.vy);
+            this.vx *= Math.pow(FRICTION, dt); this.vy *= Math.pow(FRICTION, dt);
+            if(speed < 0.06) { this.vx = 0; this.vy = 0; }
+            const b = 20;
+            if (this.x < BALL_R+b) { this.vx *= -WALL_BOUNCE; this.x = BALL_R+b; if(speed>1) playHitSound(speed*0.5); }
+            if (this.x > canvas.width-BALL_R-b) { this.vx *= -WALL_BOUNCE; this.x = canvas.width-BALL_R-b; if(speed>1) playHitSound(speed*0.5); }
+            if (this.y < BALL_R+b) { this.vy *= -WALL_BOUNCE; this.y = BALL_R+b; if(speed>1) playHitSound(speed*0.5); }
+            if (this.y > canvas.height-BALL_R-b) { this.vy *= -WALL_BOUNCE; this.y = canvas.height-BALL_R-b; if(speed>1) playHitSound(speed*0.5); }
+        }
+    }
+
+    function showSetup() { 
+        document.getElementById('hub-menu').style.display = 'none';
+        document.getElementById('setup-screen').style.display = 'flex'; 
+    }
+
+    function startGame() {
+        document.getElementById('setup-screen').style.display = 'none';
+        document.getElementById('billiards-game').style.display = 'flex';
+        document.getElementById('name-1').innerText = document.getElementById('p1-name').value.toUpperCase();
+        document.getElementById('name-2').innerText = document.getElementById('p2-name').value.toUpperCase();
+        initBilliards();
+    }
+
+    function initBilliards() {
+        balls = [new Ball(300, 300, 0)];
+        const startX = 850;
+        let ids = [1, 9, 2, 8, 10, 3, 11, 4, 12, 5, 13, 14, 6, 15, 7];
+        let k = 0;
+        for (let i = 0; i < 5; i++) {
+            for (let j = 0; j <= i; j++) { balls.push(new Ball(startX + i*26.8, 300 - i*15.5 + j*31, ids[k++])); }
+        }
+        resetTimer(); requestAnimationFrame(gameLoop);
+    }
+
+    function resetTimer() {
+        clearInterval(timerInterval); turnTimer = 20;
+        timerInterval = setInterval(() => {
+            if(!isMoving && !foulState) {
+                turnTimer--; document.getElementById('turn-txt').innerText = `SÜRE: ${turnTimer}s`;
+                if(turnTimer <= 0) handleFoul("SÜRE DOLDU!");
+            }
+        }, 1000);
+    }
+
+    function handleFoul(reason = "FAUL!") {
+        foulState = true; 
+        currentPlayer = (currentPlayer === 1) ? 2 : 1;
+        updateUI();
+        balls[0].vx = 0; balls[0].vy = 0;
+        balls[0].pocketed = true; 
+        const msg = document.getElementById('msg-box');
+        msg.innerHTML = `${reason}<br><span style="font-size:0.8rem">BEYAZ TOPU MASADA BİR YERE TIKLAYARAK KOY</span>`;
+        msg.style.display = 'block';
+        document.getElementById('shoot-btn').disabled = true;
+    }
+
+    canvas.onmousedown = canvas.ontouchstart = (e) => {
+        if(isMoving) return;
+        const r = canvas.getBoundingClientRect();
+        const mx = ((e.touches?e.touches[0].clientX:e.clientX)-r.left)*(canvas.width/r.width);
+        const my = ((e.touches?e.touches[0].clientY:e.clientY)-r.top)*(canvas.height/r.height);
+
+        if(foulState) {
+            const b = 35;
+            if(mx > b && mx < canvas.width-b && my > b && my < canvas.height-b) {
+                const collision = balls.some(ball => !ball.pocketed && ball.id !== 0 && Math.hypot(ball.x-mx, ball.y-my) < BALL_R*2.5);
+                if(!collision) {
+                    balls[0].x = mx; balls[0].y = my; balls[0].pocketed = false;
+                    foulState = false; document.getElementById('msg-box').style.display='none';
+                    document.getElementById('shoot-btn').disabled = false; resetTimer();
+                }
+            }
+            return;
+        }
+
+        const cueBackX = balls[0].x - Math.cos(cueAngle) * 200;
+        const cueBackY = balls[0].y - Math.sin(cueAngle) * 200;
+        if(Math.hypot(mx - cueBackX, my - cueBackY) < 220) {
+            isRotating = true;
+            startCueAngle = cueAngle;
+            startMouseAngle = Math.atan2(my - balls[0].y, mx - balls[0].x);
+        }
+    };
+
+    window.onmousemove = window.ontouchmove = (e) => {
+        if(isPowerAdjusting) updatePower(e);
+        if(isRotating) {
+            const r = canvas.getBoundingClientRect();
+            const mx = ((e.touches?e.touches[0].clientX:e.clientX)-r.left)*(canvas.width/r.width);
+            const my = ((e.touches?e.touches[0].clientY:e.clientY)-r.top)*(canvas.height/r.height);
+            const currentMouseAngle = Math.atan2(my - balls[0].y, mx - balls[0].x);
+            cueAngle = startCueAngle + (currentMouseAngle - startMouseAngle);
+        }
+    };
+
+    const pBg = document.getElementById('power-bg'), pBar = document.getElementById('power-bar');
+    const updatePower = (e) => {
+        const r = pBg.getBoundingClientRect();
+        const y = (e.touches ? e.touches[0].clientY : e.clientY) - r.top;
+        cuePower = Math.max(0, Math.min(1, 1 - (y/r.height)));
+        pBar.style.height = (cuePower*100) + "%";
+    };
+    pBg.onmousedown = pBg.ontouchstart = (e) => { isPowerAdjusting = true; updatePower(e); };
+
+    document.getElementById('l-btn').onmousedown = document.getElementById('l-btn').ontouchstart = () => rotateVal = -0.004;
+    document.getElementById('r-btn').onmousedown = document.getElementById('r-btn').ontouchstart = () => rotateVal = 0.004;
+    window.onmouseup = window.ontouchend = () => { rotateVal = 0; isRotating = false; isPowerAdjusting = false; };
+
+    document.getElementById('shoot-btn').onclick = () => {
+        if(isMoving || foulState) return;
+        // VURUŞ GÜCÜ ARTTIRILDI (28 -> 35)
+        balls[0].vx = Math.cos(cueAngle) * cuePower * 35;
+        balls[0].vy = Math.sin(cueAngle) * cuePower * 35;
+        isMoving = true; wasMoving = true; firstHitId = null; ballsPocketedThisTurn = [];
+        playHitSound(cuePower * 30);
+        clearInterval(timerInterval);
+    };
+
+    function processRules() {
+        let foul = false; let switchTurn = true; let reason = "FAUL!";
+        const currentPType = (currentPlayer === 1) ? p1Type : (p1Type === 'duz' ? 'cizgili' : 'duz');
+
+        if(ballsPocketedThisTurn.some(b => b.id === 8)) {
+            const remainingCount = balls.filter(b => !b.pocketed && b.id !== 0 && b.id !== 8 && b.type === currentPType).length;
+            if(remainingCount > 0) endGame(currentPlayer === 1 ? 2 : 1, "SİYAH ERKEN GİRDİ!");
+            else endGame(currentPlayer, "SİYAH İLE BİTİRDİ!");
+            return;
+        }
+
+        if(ballsPocketedThisTurn.some(b => b.id === 0)) { foul = true; reason = "BEYAZ TOP GİRDİ!"; }
+        else if(firstHitId === null) { foul = true; reason = "HİÇBİR TOPA DEĞMEDİ!"; }
+        else if(groupsAssigned) {
+            const fb = balls.find(b => b.id === firstHitId);
+            if(fb.type !== currentPType && fb.type !== 'black') { foul = true; reason = "ÖNCE RAKİBİN TOPUNA DEĞDİ!"; }
+        }
+
+        if(ballsPocketedThisTurn.length > 0) {
+            const valid = ballsPocketedThisTurn.filter(b => b.id !== 0 && b.id !== 8);
+            if(valid.length > 0) {
+                if(!groupsAssigned) assignGroups(valid[0].type);
+                valid.forEach(v => {
+                    if(v.type === p1Type) { if(!p1Pocketed.find(x => x.id === v.id)) p1Pocketed.push(v); }
+                    else { if(!p2Pocketed.find(x => x.id === v.id)) p2Pocketed.push(v); }
+                });
+                const hitPlayerType = (currentPlayer === 1) ? p1Type : (p1Type === 'duz' ? 'cizgili' : 'duz');
+                if(!foul && valid.some(b => b.type === hitPlayerType)) switchTurn = false;
+            }
+        }
+
+        if(foul) handleFoul(reason);
+        else { if(switchTurn) currentPlayer = (currentPlayer === 1) ? 2 : 1; updateUI(); resetTimer(); }
+    }
+
+    function assignGroups(type) {
+        groupsAssigned = true;
+        p1Type = (currentPlayer === 1) ? type : (type === 'duz' ? 'cizgili' : 'duz');
+        document.getElementById('type-1').innerText = "GRUP: " + (p1Type === 'duz' ? 'DÜZLER' : 'ÇİZGİLİLER');
+        document.getElementById('type-2').innerText = "GRUP: " + (p1Type === 'duz' ? 'ÇİZGİLİLER' : 'DÜZLER');
+    }
+
+    function updateUI() {
+        document.getElementById('card-1').classList.toggle('active', currentPlayer === 1);
+        document.getElementById('card-2').classList.toggle('active', currentPlayer === 2);
+        const c1 = document.getElementById('balls-1'), c2 = document.getElementById('balls-2');
+        c1.innerHTML = ''; c2.innerHTML = '';
+        p1Pocketed.forEach(b => c1.innerHTML += `<div class="ball-icon" style="background:${b.color}">${b.id}</div>`);
+        p2Pocketed.forEach(b => c2.innerHTML += `<div class="ball-icon" style="background:${b.color}">${b.id}</div>`);
+    }
+
+    function endGame(p, msg) {
+        document.getElementById('win-screen').style.display = 'flex';
+        const pName = p === 1 ? document.getElementById('p1-name').value : document.getElementById('p2-name').value;
+        document.getElementById('winner-text').innerHTML = pName.toUpperCase() + " KAZANDI!<br><span style='font-size:1.4rem; color: #fff;'>" + msg + "</span>";
+    }
+
+    function gameLoop() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#050505";
+        [[25,25],[600,15],[1175,25],[25,575],[600,585],[1175,575]].forEach(p => {
+            ctx.beginPath(); ctx.arc(p[0],p[1],40,0,Math.PI*2); ctx.fill();
+            ctx.strokeStyle = "#222"; ctx.lineWidth = 2; ctx.stroke();
+        });
+
+        if(!isMoving) cueAngle += rotateVal;
+        const dt = 1/SUB_STEPS;
+        for(let i=0; i<SUB_STEPS; i++) {
+            balls.forEach(b => b.update(dt));
+            for(let a=0; a<balls.length; a++){
+                for(let b=a+1; b<balls.length; b++){
+                    let b1=balls[a], b2=balls[b]; if(b1.pocketed || b2.pocketed) continue;
+                    let dx=b2.x-b1.x, dy=b2.y-b1.y, d=Math.hypot(dx,dy);
+                    if(d < BALL_R*2){
+                        if(b1.id===0 && firstHitId===null) firstHitId = b2.id;
+                        let angle=Math.atan2(dy,dx), overlap=BALL_R*2-d;
+                        b1.x-=Math.cos(angle)*overlap/2; b1.y-=Math.sin(angle)*overlap/2;
+                        b2.x+=Math.cos(angle)*overlap/2; b2.y+=Math.sin(angle)*overlap/2;
+                        let v1n=b1.vx*Math.cos(angle)+b1.vy*Math.sin(angle), v2n=b2.vx*Math.cos(angle)+b2.vy*Math.sin(angle);
+                        let vDiff = Math.abs(v1n - v2n);
+                        if(vDiff > 0.5) playHitSound(vDiff);
+                        b1.vx+=(v2n-v1n)*Math.cos(angle)*0.97; b1.vy+=(v2n-v1n)*Math.sin(angle)*0.97;
+                        b2.vx+=(v1n-v2n)*Math.cos(angle)*0.97; b2.vy+=(v1n-v2n)*Math.sin(angle)*0.97;
+                    }
+                }
+            }
+            balls.forEach(b => {
+                if(b.pocketed) return;
+                [[25,25],[600,15],[1175,25],[25,575],[600,585],[1175,575]].forEach(p => {
+                    if(Math.hypot(b.x-p[0], b.y-p[1]) < 38){ b.pocketed=true; b.vx=0; b.vy=0; ballsPocketedThisTurn.push(b); playPocketSound(); }
+                });
+            });
+        }
+
+        isMoving = balls.some(b => b.vx !== 0 || b.vy !== 0);
+        if(wasMoving && !isMoving) { wasMoving = false; processRules(); }
+        balls.forEach(b => b.draw());
+
+        if(!isMoving && !foulState && !balls[0].pocketed) {
+            const w = balls[0];
+            let rx = w.x, ry = w.y, target = null;
+            let dx = Math.cos(cueAngle), dy = Math.sin(cueAngle);
+            for(let i=0; i<1100; i++){
+                rx += dx; ry += dy;
+                target = balls.find(b => !b.pocketed && b.id !== 0 && Math.hypot(b.x-rx, b.y-ry) < BALL_R*2);
+                if(target || rx<20 || rx>(canvas.width-20) || ry<20 || ry>(canvas.height-20)) break;
+            }
+            ctx.save(); ctx.setLineDash([6, 8]); ctx.strokeStyle = "rgba(255,255,255,0.25)";
+            ctx.beginPath(); ctx.moveTo(w.x, w.y); ctx.lineTo(rx, ry); ctx.stroke();
+            if(target) {
+                let hitAngle = Math.atan2(target.y - ry, target.x - rx);
+                ctx.strokeStyle = "rgba(0,255,204,0.6)"; ctx.setLineDash([]);
+                ctx.beginPath(); ctx.moveTo(target.x, target.y); ctx.lineTo(target.x + Math.cos(hitAngle)*160, target.y + Math.sin(hitAngle)*160); ctx.stroke();
+                ctx.beginPath(); ctx.arc(rx, ry, BALL_R, 0, Math.PI*2); ctx.stroke();
+            }
+            ctx.restore();
+            ctx.save(); ctx.translate(w.x, w.y); ctx.rotate(cueAngle + Math.PI);
+            let g = ctx.createLinearGradient(45,0,500,0);
+            g.addColorStop(0,"#fff"); g.addColorStop(0.05,"#d4af37"); g.addColorStop(0.1,"#5d4037"); g.addColorStop(1,"#1a0f0a");
+            ctx.fillStyle = g; ctx.shadowBlur = 10; ctx.shadowColor = "black";
+            ctx.fillRect(45 + (cuePower*15), -4, 460, 8);
+            ctx.restore();
+        }
+        requestAnimationFrame(gameLoop);
+    }
+</script>
+</body>
+</html>
